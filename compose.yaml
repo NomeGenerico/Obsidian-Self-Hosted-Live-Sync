@@ -1,0 +1,35 @@
+services:
+  obsidian-livesync:
+    container_name: obsidian-livesync
+    image: couchdb:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - COUCHDB_USER=${COUCHDB_USER}
+      - COUCHDB_PASSWORD=${COUCHDB_PASSWORD}
+      - COUCHDB_SECRET=${COUCHDB_SECRET}
+      - ERL_FLAGS=-setcookie monster
+    user: "${LOCAL_UID}:${LOCAL_GID}"
+    ports:
+      - "5984:5984"
+    volumes:
+      - ./data:/opt/couchdb/data:Z
+      - ./config:/opt/couchdb/etc/local.d:Z
+    healthcheck:
+      test: ["CMD", "curl", "-f", "-s", "-u", "${COUCHDB_USER}:${COUCHDB_PASSWORD}", "http://localhost:5984/_up"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      # O segredo está aqui: dá 20 segundos de folga antes de começar a testar
+      start_period: 20s
+
+  init-db:
+    image: curlimages/curl:latest
+    container_name: obsidian-init-db
+    depends_on:
+      obsidian-livesync:
+        condition: service_healthy
+    # Adicionamos uma lógica para não dar erro se o banco já existir
+    command: >
+      curl -s -X PUT http://${COUCHDB_USER}:${COUCHDB_PASSWORD}@obsidian-livesync:5984/obsidian
